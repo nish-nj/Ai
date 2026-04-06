@@ -1,0 +1,14 @@
+flask>=2.3.0
+scikit-learn>=1.3.0
+pandas>=2.0.0
+numpy>=1.24.0
+python-dotenv>=1.0.0
+
+# ── Groq chatbot (LLaMA3) ─────────────────────────────────────────
+# Fast, generous free tier: 6,000 req/day, 30 req/min
+# Get a free API key at: https://console.groq.com
+groq>=0.9.0
+
+# ── MySQL database ────────────────────────────────────────────────
+# Official MySQL connector for Python.
+mysql-connector-python>=8.3.0

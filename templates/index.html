@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Girl — Mood Detection</title>
+  <style>
+    /* ══════════════════════════════════════════════════════════
+       DESIGN TOKENS
+    ══════════════════════════════════════════════════════════ */
+    :root {
+      --bg:       #0d1117;
+      --surface:  #161b22;
+      --surf2:    #21262d;
+      --surf3:    #2d333b;
+      --border:   #30363d;
+      --blue:     #58a6ff;
+      --green:    #3fb950;
+      --yellow:   #d29922;
+      --red:      #f85149;
+      --purple:   #bc8cff;
+      --text:     #e6edf3;
+      --muted:    #8b949e;
+      --r:        12px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+      padding: 24px 16px 60px;
+    }
+
+    /* ── Layout ─────────────────────────────────────────────── */
+    .container { max-width: 920px; margin: 0 auto; display: grid; gap: 20px; }
+
+    /* ── Header ─────────────────────────────────────────────── */
+    .header {
+      text-align: center;
+      padding: 36px 24px 28px;
+      background: linear-gradient(135deg, #1a1f2e 0%, var(--surface) 100%);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      position: relative;
+    }
+    .header h1 {
+      font-size: 2rem; font-weight: 700; margin-bottom: 6px;
+      background: linear-gradient(90deg, var(--blue), var(--purple));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .header p { color: var(--muted); font-size: 0.93rem; }
+
+    /* Model accuracy badge in header */
+    .model-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--surf2); border: 1px solid var(--border);
+      border-radius: 20px; padding: 4px 12px;
+      font-size: 0.78rem; color: var(--muted); margin-top: 14px;
+    }
+    .model-badge .acc { color: var(--green); font-weight: 700; }
+
+    /* ── Card ───────────────────────────────────────────────── */
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--r); padding: 24px;
+    }
+    .card-title {
+      font-size: 0.82rem; font-weight: 600; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.08em;
+      margin-bottom: 20px; display: flex; align-items: center; gap: 8px;
+    }
+
+    /* ── Two-col grid ───────────────────────────────────────── */
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 640px) { .two-col { grid-template-columns: 1fr; } }
+
+    /* ── Sliders ────────────────────────────────────────────── */
+    .slider-group { display: grid; gap: 20px; }
+    .slider-row label {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 7px; font-size: 0.9rem;
+    }
+    .val-badge {
+      background: var(--surf2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 2px 10px;
+      font-size: 0.83rem; color: var(--blue); font-weight: 700;
+      min-width: 58px; text-align: center;
+    }
+    input[type="range"] {
+      -webkit-appearance: none; width: 100%; height: 6px;
+      border-radius: 3px; background: var(--surf2); outline: none; cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 18px; height: 18px;
+      border-radius: 50%; background: var(--blue);
+      border: 2px solid var(--bg); transition: transform .15s;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.25); }
+    input[type="range"]::-moz-range-thumb {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: var(--blue); border: 2px solid var(--bg); cursor: pointer;
+    }
+    .hint { font-size: 0.73rem; color: var(--muted); margin-top: 5px; }
+
+    /* ── Predict button ─────────────────────────────────────── */
+    .btn-predict {
+      width: 100%; padding: 15px;
+      background: linear-gradient(135deg, var(--blue), var(--purple));
+      color: #fff; font-size: 1rem; font-weight: 600;
+      border: none; border-radius: var(--r); cursor: pointer;
+      transition: opacity .2s, transform .15s;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      margin-top: 24px;
+    }
+    .btn-predict:hover  { opacity: .88; transform: translateY(-1px); }
+    .btn-predict:active { transform: translateY(0); }
+    .btn-predict:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+
+    /* ── Trend alert banner ─────────────────────────────────── */
+    #trend-banner {
+      display: none; border-radius: 10px;
+      padding: 14px 18px; font-size: 0.92rem; font-weight: 500;
+      border-left: 4px solid; animation: fadeIn .4s ease;
+    }
+    #trend-banner.worsening { border-color: var(--red);    background: rgba(248,81,73,.10); }
+    #trend-banner.improving { border-color: var(--green);  background: rgba(63,185,80,.10); }
+    #trend-banner.stable    { border-color: var(--blue);   background: rgba(88,166,255,.08); }
+
+    /* ── Result section ─────────────────────────────────────── */
+    #result-section { display: none; }
+
+    /* ── Mood badge ─────────────────────────────────────────── */
+    .mood-badge {
+      text-align: center; padding: 28px 16px;
+      border-radius: var(--r); border: 2px solid;
+    }
+    .mood-badge.stable   { border-color: var(--green);  background: rgba(63,185,80,.07); }
+    .mood-badge.moderate { border-color: var(--yellow); background: rgba(210,153,34,.07); }
+    .mood-badge.high     { border-color: var(--red);    background: rgba(248,81,73,.07); }
+    .mood-emoji { font-size: 3rem; display: block; margin-bottom: 8px; }
+    .mood-label { font-size: 1.55rem; font-weight: 700; margin-bottom: 4px; }
+    .mood-conf  { font-size: 0.85rem; color: var(--muted); }
+    .stable   .mood-label { color: var(--green); }
+    .moderate .mood-label { color: var(--yellow); }
+    .high     .mood-label { color: var(--red); }
+
+    .decision-banner {
+      margin-top: 14px; padding: 14px 16px;
+      border-radius: 10px; font-size: 0.9rem; font-weight: 500; border-left: 4px solid;
+    }
+    .decision-banner.NONE   { border-color: var(--green);  background: rgba(63,185,80,.08); }
+    .decision-banner.LOW    { border-color: var(--yellow); background: rgba(210,153,34,.08); }
+    .decision-banner.MEDIUM { border-color: var(--yellow); background: rgba(210,153,34,.11); }
+    .decision-banner.HIGH   { border-color: var(--red);    background: rgba(248,81,73,.11); }
+
+    /* ── Probability bars ───────────────────────────────────── */
+    .prob-bars { display: grid; gap: 16px; }
+    .prob-header { display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 6px; }
+    .prob-header .pct { font-weight: 700; }
+    .prob-track { height: 10px; background: var(--surf2); border-radius: 5px; overflow: hidden; }
+    .prob-fill {
+      height: 100%; border-radius: 5px;
+      transition: width .65s cubic-bezier(.4,0,.2,1); width: 0%;
+    }
+    .prob-fill.stable   { background: linear-gradient(90deg,#2ea043,#3fb950); }
+    .prob-fill.moderate { background: linear-gradient(90deg,#9a6700,#d29922); }
+    .prob-fill.high     { background: linear-gradient(90deg,#b91c1c,#f85149); }
+
+    /* ── Insights ───────────────────────────────────────────── */
+    .insights-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(130px,1fr)); gap: 12px; }
+    .insight-card {
+      background: var(--surf2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px 10px; text-align: center; cursor: default;
+      transition: border-color .2s;
+    }
+    .insight-card:hover { border-color: var(--blue); }
+    .insight-dot { font-size: 1.2rem; display: block; margin-bottom: 4px; }
+    .insight-lbl { font-size: 0.72rem; color: var(--muted); display: block; margin-bottom: 4px; }
+    .insight-val { font-size: 1rem; font-weight: 700; display: block; }
+    .insight-tip { font-size: 0.68rem; color: var(--muted); display: block; margin-top: 5px; line-height: 1.3; }
+    .insight-card.green  .insight-val { color: var(--green); }
+    .insight-card.yellow .insight-val { color: var(--yellow); }
+    .insight-card.red    .insight-val { color: var(--red); }
+
+    /* ── History panel ──────────────────────────────────────── */
+    .history-list { display: grid; gap: 10px; }
+    .history-empty { color: var(--muted); font-size: 0.88rem; text-align: center; padding: 20px 0; }
+
+    .history-entry {
+      background: var(--surf2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px 16px;
+      display: grid; grid-template-columns: auto 1fr auto;
+      align-items: center; gap: 14px;
+      animation: fadeIn .3s ease;
+    }
+    .h-emoji { font-size: 1.6rem; }
+    .h-body  { min-width: 0; }
+    .h-mood  { font-size: 0.92rem; font-weight: 700; }
+    .h-mood.stable   { color: var(--green); }
+    .h-mood.moderate { color: var(--yellow); }
+    .h-mood.high     { color: var(--red); }
+    .h-inputs { font-size: 0.73rem; color: var(--muted); margin-top: 3px;
+                white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .h-time  { font-size: 0.73rem; color: var(--muted); text-align: right; white-space: nowrap; }
+    .h-conf  { font-size: 0.73rem; color: var(--muted); }
+
+    /* ── Model stats bar ────────────────────────────────────── */
+    .stats-row {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(140px,1fr));
+      gap: 12px; margin-bottom: 20px;
+    }
+    .stat-chip {
+      background: var(--surf2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px 14px; text-align: center;
+    }
+    .stat-val { font-size: 1.3rem; font-weight: 700; color: var(--blue); }
+    .stat-lbl { font-size: 0.72rem; color: var(--muted); margin-top: 3px; }
+
+    .feat-bar-row { display: grid; gap: 10px; }
+    .feat-bar-header { display: flex; justify-content: space-between; font-size: 0.82rem; margin-bottom: 4px; }
+    .feat-track { height: 7px; background: var(--surf2); border-radius: 4px; overflow: hidden; }
+    .feat-fill  { height: 100%; border-radius: 4px; background: linear-gradient(90deg,var(--blue),var(--purple));
+                  transition: width .65s cubic-bezier(.4,0,.2,1); width: 0%; }
+
+    /* ── Chatbot ────────────────────────────────────────────── */
+    .chat-window {
+      height: 260px; overflow-y: auto;
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px;
+      display: flex; flex-direction: column; gap: 10px; scroll-behavior: smooth;
+    }
+    .chat-msg {
+      max-width: 82%; padding: 10px 14px; border-radius: 16px;
+      font-size: 0.87rem; line-height: 1.5; animation: fadeIn .25s ease;
+    }
+    .chat-msg.ai {
+      background: var(--surf2); border: 1px solid var(--border);
+      align-self: flex-start; border-bottom-left-radius: 4px;
+    }
+    .chat-msg.user {
+      background: linear-gradient(135deg,#1c3d6b,#1a4480);
+      border: 1px solid #2d5aa0;
+      align-self: flex-end; border-bottom-right-radius: 4px;
+    }
+    .chat-input-row { display: flex; gap: 10px; margin-top: 12px; }
+    .chat-input {
+      flex: 1; padding: 10px 14px;
+      background: var(--surf2); border: 1px solid var(--border);
+      border-radius: 10px; color: var(--text); font-size: 0.88rem; outline: none;
+      transition: border-color .2s;
+    }
+    .chat-input:focus { border-color: var(--blue); }
+    .chat-input::placeholder { color: var(--muted); }
+    .btn-send {
+      padding: 10px 18px; background: var(--blue);
+      color: #000; font-weight: 700; font-size: 0.88rem;
+      border: none; border-radius: 10px; cursor: pointer; transition: opacity .2s;
+    }
+    .btn-send:hover { opacity: .85; }
+
+    /* ── Animations ─────────────────────────────────────────── */
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(5px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── Spinner ────────────────────────────────────────────── */
+    .spinner {
+      width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.3);
+      border-top-color: #fff; border-radius: 50%;
+      animation: spin .6s linear infinite; display: inline-block;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Section divider ────────────────────────────────────── */
+    .section-label {
+      font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.1em; color: var(--muted); padding: 4px 0 0;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <!-- ══ HEADER ════════════════════════════════════════════════ -->
+  <div class="header">
+    <h1>🤖 AI Girl</h1>
+    <p>Mood Detection &amp; Emotional Support · Powered by Nishat Jamadar</p>
+    <div class="model-badge">
+      <span>🧠 RandomForest</span>
+      <span>·</span>
+      <span>Accuracy: <span class="acc" id="hdr-acc">—</span></span>
+      <span>·</span>
+      <span id="hdr-cv" style="color:var(--muted)">CV: —</span>
+    </div>
+  </div>
+
+  <!-- ══ TREND ALERT (shown after 3+ predictions) ══════════════ -->
+  <div id="trend-banner"></div>
+
+  <!-- ══ INPUT CARD ════════════════════════════════════════════ -->
+  <div class="card">
+    <div class="card-title">📱 Your Phone Usage Today</div>
+    <div class="slider-group">
+
+      <div class="slider-row">
+        <label>
+          <span>🛏️ Sleep Hours</span>
+          <span class="val-badge" id="val-sleep">7.0h</span>
+        </label>
+        <input type="range" id="sl-sleep" min="3" max="10" step="0.1" value="7.0"
+               oninput="updateBadge('sl-sleep','val-sleep',1,'h')">
+        <p class="hint">Recommended: 7–9 hours per night</p>
+      </div>
+
+      <div class="slider-row">
+        <label>
+          <span>📺 Screen Time</span>
+          <span class="val-badge" id="val-screen">5.0h</span>
+        </label>
+        <input type="range" id="sl-screen" min="1" max="12" step="0.1" value="5.0"
+               oninput="updateBadge('sl-screen','val-screen',1,'h')">
+        <p class="hint">Healthy target: under 6 hours/day</p>
+      </div>
+
+      <div class="slider-row">
+        <label>
+          <span>🔓 Phone Unlocks</span>
+          <span class="val-badge" id="val-unlock">60×</span>
+        </label>
+        <input type="range" id="sl-unlock" min="10" max="200" step="1" value="60"
+               oninput="updateBadge('sl-unlock','val-unlock',0,'×')">
+        <p class="hint">Concern threshold: over 100 times/day</p>
+      </div>
+
+      <div class="slider-row">
+        <label>
+          <span>👥 Social Interaction</span>
+          <span class="val-badge" id="val-social">6/10</span>
+        </label>
+        <input type="range" id="sl-social" min="0" max="10" step="1" value="6"
+               oninput="updateBadge('sl-social','val-social',0,'/10')">
+        <p class="hint">How connected you felt with others</p>
+      </div>
+
+      <div class="slider-row">
+        <label>
+          <span>🏃 Activity Level</span>
+          <span class="val-badge" id="val-activity">6/10</span>
+        </label>
+        <input type="range" id="sl-activity" min="0" max="10" step="1" value="6"
+               oninput="updateBadge('sl-activity','val-activity',0,'/10')">
+        <p class="hint">Physical activity throughout the day</p>
+      </div>
+
+    </div>
+    <button class="btn-predict" id="btn-predict" onclick="predictMood()">
+      <span id="btn-text">🔮 Predict My Mood</span>
+    </button>
+  </div>
+
+  <!-- ══ RESULTS (hidden until first prediction) ══════════════ -->
+  <div id="result-section">
+
+    <!-- Prediction + Probabilities -->
+    <div class="two-col">
+      <div class="card">
+        <div class="card-title">🎯 Prediction</div>
+        <div class="mood-badge" id="mood-badge">
+          <span class="mood-emoji" id="mood-emoji">—</span>
+          <div class="mood-label" id="mood-label">—</div>
+          <div class="mood-conf"  id="mood-conf">—</div>
+        </div>
+        <div class="decision-banner" id="decision-banner" style="margin-top:14px;"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">📊 Class Probabilities</div>
+        <div class="prob-bars" id="prob-bars"></div>
+      </div>
+    </div>
+
+    <!-- Insights -->
+    <div class="card">
+      <div class="card-title">🔍 Data Insights</div>
+      <div class="insights-grid" id="insights-grid"></div>
+    </div>
+
+    <!-- Prediction History -->
+    <div class="card">
+      <div class="card-title">🕐 Prediction History
+        <span style="margin-left:auto;font-size:0.78rem;font-weight:400;color:var(--muted)">
+          Last 5 entries
+        </span>
+      </div>
+      <div class="history-list" id="history-list">
+        <div class="history-empty">No predictions yet. Make your first prediction above!</div>
+      </div>
+    </div>
+
+    <!-- Model Info -->
+    <div class="card">
+      <div class="card-title">🧠 Model Information</div>
+      <div class="stats-row" id="stats-row"></div>
+      <div class="section-label" style="margin-bottom:14px;">Feature Importance</div>
+      <div class="feat-bar-row" id="feat-bars"></div>
+    </div>
+
+    <!-- Chatbot -->
+    <div class="card">
+      <div class="card-title">💬 Chat with AI Girl</div>
+      <div class="chat-window" id="chat-window"></div>
+      <div class="chat-input-row">
+        <input class="chat-input" id="chat-input" type="text"
+               placeholder="Type something…"
+               onkeydown="if(event.key==='Enter') sendChat()">
+        <button class="btn-send" onclick="sendChat()">Send</button>
+      </div>
+    </div>
+
+  </div><!-- /result-section -->
+
+</div><!-- /container -->
+
+<script>
+/* ════════════════════════════════════════════════════════════════
+   AI Girl Frontend — JavaScript
+   Sections:
+     1. Slider helpers
+     2. predictMood()     → POST /predict
+     3. showResults()     → render prediction UI
+     4. renderHistory()   → render last 5 predictions
+     5. renderTrend()     → show trend banner
+     6. loadModelInfo()   → GET /model-info
+     7. Chat helpers      → POST /chat
+════════════════════════════════════════════════════════════════ */
+
+// ── 1. Slider helpers ─────────────────────────────────────────────
+function updateBadge(sliderId, badgeId, decimals, suffix) {
+  const v = parseFloat(document.getElementById(sliderId).value).toFixed(decimals);
+  document.getElementById(badgeId).textContent = v + suffix;
+}
+
+// ── 2. Predict ────────────────────────────────────────────────────
+async function predictMood() {
+  const btn     = document.getElementById("btn-predict");
+  const btnText = document.getElementById("btn-text");
+  btn.disabled  = true;
+  btnText.innerHTML = '<span class="spinner"></span>&nbsp;Analysing…';
+
+  const payload = {
+    SleepHours:        parseFloat(document.getElementById("sl-sleep").value),
+    ScreenTime:        parseFloat(document.getElementById("sl-screen").value),
+    UnlockCount:       parseInt(document.getElementById("sl-unlock").value),
+    SocialInteraction: parseInt(document.getElementById("sl-social").value),
+    ActivityLevel:     parseInt(document.getElementById("sl-activity").value),
+  };
+
+  try {
+    const res  = await fetch("/predict", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (data.error) { showError(data.error); return; }
+
+    document.getElementById("result-section").style.display = "block";
+    showResults(data);
+    renderHistory();           // refresh history panel
+    renderTrend(data.trend);   // update trend banner
+  } catch (err) {
+    showError("Cannot reach the server. Make sure app.py is running.");
+    console.error(err);
+  } finally {
+    btn.disabled = false;
+    btnText.textContent = "🔮 Predict My Mood";
+  }
+}
+
+function showError(msg) {
+  alert("⚠️ " + msg);
+}
+
+// ── 3. Render prediction results ───────────────────────────────────
+function showResults(data) {
+  // ── Mood badge ──────────────────────────────────────────────────
+  const mood  = data.prediction;
+  const conf  = (data.confidence * 100).toFixed(0);
+  const cls   = mood === "Stable" ? "stable" : mood === "Moderate Risk" ? "moderate" : "high";
+  const emoji = { "Stable": "😊", "Moderate Risk": "😐", "High Risk": "😔" }[mood] || "🤔";
+
+  document.getElementById("mood-badge").className = "mood-badge " + cls;
+  document.getElementById("mood-emoji").textContent = emoji;
+  document.getElementById("mood-label").textContent = mood;
+  document.getElementById("mood-conf").textContent  = `Confidence: ${conf}%`;
+
+  const banner = document.getElementById("decision-banner");
+  banner.className = "decision-banner " + data.decision.urgency;
+  banner.textContent = data.decision.message;
+
+  // ── Probability bars ────────────────────────────────────────────
+  const clsMap = { "Stable": "stable", "Moderate Risk": "moderate", "High Risk": "high" };
+  const probDiv = document.getElementById("prob-bars");
+  probDiv.innerHTML = "";
+  ["Stable", "Moderate Risk", "High Risk"].forEach(label => {
+    const pct = ((data.probabilities[label] || 0) * 100).toFixed(1);
+    probDiv.innerHTML += `
+      <div class="prob-row">
+        <div class="prob-header">
+          <span>${label}</span>
+          <span class="pct">${pct}%</span>
+        </div>
+        <div class="prob-track">
+          <div class="prob-fill ${clsMap[label]}" data-pct="${pct}"></div>
+        </div>
+      </div>`;
+  });
+  // Animate after paint
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    document.querySelectorAll(".prob-fill").forEach(el => {
+      el.style.width = el.dataset.pct + "%";
+    });
+  }));
+
+  // ── Insights ────────────────────────────────────────────────────
+  const dotMap = { green: "🟢", yellow: "🟡", red: "🔴" };
+  const grid = document.getElementById("insights-grid");
+  grid.innerHTML = "";
+  data.insights.forEach(ins => {
+    grid.innerHTML += `
+      <div class="insight-card ${ins.status}" title="${ins.tip}">
+        <span class="insight-dot">${dotMap[ins.status]}</span>
+        <span class="insight-lbl">${ins.label}</span>
+        <span class="insight-val">${ins.value}</span>
+        <span class="insight-tip">${ins.tip}</span>
+      </div>`;
+  });
+
+  // ── Chatbot opening message ─────────────────────────────────────
+  const openers = {
+    comfort:       "Hey, I noticed you seem quiet today. I'm right here with you. 💙",
+    checkin:       "How are you doing today? I'm here if you want to talk. 😊",
+    encouragement: "You're okay, but I'm keeping an eye on you 💛 Want to chat?",
+    celebration:   "You're doing amazing today! Keep that energy going! 🌟",
+  };
+  const chatWindow = document.getElementById("chat-window");
+  chatWindow.innerHTML = "";
+  appendChat("ai", openers[data.decision.response_type] || "Hey! How are you feeling? 💙");
+
+  // ── Scroll results into view ────────────────────────────────────
+  setTimeout(() => {
+    document.getElementById("result-section").scrollIntoView({ behavior: "smooth", block: "start" });
+  }, 100);
+}
+
+// ── 4. History panel ──────────────────────────────────────────────
+async function renderHistory() {
+  try {
+    const res  = await fetch("/history");
+    const data = await res.json();
+    if (data.error) return;
+
+    const list = document.getElementById("history-list");
+    if (!data.entries || data.entries.length === 0) {
+      list.innerHTML = '<div class="history-empty">No predictions yet.</div>';
+      return;
+    }
+
+    const clsMap   = { "Stable": "stable", "Moderate Risk": "moderate", "High Risk": "high" };
+    const emojiMap = { "Stable": "😊", "Moderate Risk": "😐", "High Risk": "😔" };
+
+    list.innerHTML = "";
+    data.entries.forEach((entry, idx) => {
+      const cls   = clsMap[entry.prediction]   || "stable";
+      const em    = emojiMap[entry.prediction] || "🤔";
+      const conf  = ((entry.confidence || 0) * 100).toFixed(0);
+      const inp   = entry.inputs;
+      const badge = idx === 0
+        ? '<span style="font-size:0.7rem;background:var(--blue);color:#000;padding:1px 7px;border-radius:10px;font-weight:700;margin-left:6px;">LATEST</span>'
+        : "";
+
+      // Compact input summary
+      const inputSummary =
+        `Sleep ${inp.SleepHours}h · Screen ${inp.ScreenTime}h · ` +
+        `Unlocks ${inp.UnlockCount}× · Social ${inp.SocialInteraction}/10 · ` +
+        `Activity ${inp.ActivityLevel}/10`;
+
+      list.innerHTML += `
+        <div class="history-entry">
+          <div class="h-emoji">${em}</div>
+          <div class="h-body">
+            <div class="h-mood ${cls}">${entry.prediction}${badge}</div>
+            <div class="h-inputs">${inputSummary}</div>
+            <div class="h-conf">Confidence: ${conf}%</div>
+          </div>
+          <div class="h-time">${formatTime(entry.timestamp)}</div>
+        </div>`;
+    });
+  } catch (err) {
+    console.warn("History fetch failed:", err);
+  }
+}
+
+function formatTime(ts) {
+  // ts = "2026-01-15 14:32:07"
+  if (!ts) return "—";
+  const [date, time] = ts.split(" ");
+  const [, mo, dy] = date.split("-");
+  const [hr, mn]   = time.split(":");
+  return `${dy}/${mo} ${hr}:${mn}`;
+}
+
+// ── 5. Trend banner ───────────────────────────────────────────────
+function renderTrend(trend) {
+  const banner = document.getElementById("trend-banner");
+  if (!trend || trend.trend === "not_enough_data" || !trend.message) {
+    banner.style.display = "none";
+    return;
+  }
+  banner.className     = trend.trend;          // "worsening" | "improving" | "stable"
+  banner.textContent   = trend.message;
+  banner.style.display = "block";
+  banner.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+// ── 6. Model info ─────────────────────────────────────────────────
+async function loadModelInfo() {
+  try {
+    const res  = await fetch("/model-info");
+    const data = await res.json();
+
+    // Header badges
+    document.getElementById("hdr-acc").textContent = (data.accuracy * 100).toFixed(1) + "%";
+    document.getElementById("hdr-cv").textContent  =
+      `CV: ${(data.cv_mean * 100).toFixed(1)}% ± ${(data.cv_std * 100).toFixed(1)}%`;
+
+    // Stats chips
+    const statsRow = document.getElementById("stats-row");
+    statsRow.innerHTML = `
+      <div class="stat-chip">
+        <div class="stat-val">${(data.accuracy * 100).toFixed(1)}%</div>
+        <div class="stat-lbl">Test Accuracy</div>
+      </div>
+      <div class="stat-chip">
+        <div class="stat-val">${(data.cv_mean * 100).toFixed(1)}%</div>
+        <div class="stat-lbl">CV Accuracy (5-fold)</div>
+      </div>
+      <div class="stat-chip">
+        <div class="stat-val">±${(data.cv_std * 100).toFixed(1)}%</div>
+        <div class="stat-lbl">CV Std Dev</div>
+      </div>
+      <div class="stat-chip">
+        <div class="stat-val">RandomForest</div>
+        <div class="stat-lbl">Algorithm</div>
+      </div>`;
+
+    // Feature importance bars
+    const featBars = document.getElementById("feat-bars");
+    featBars.innerHTML = "";
+    const sorted = Object.entries(data.feature_importance)
+      .sort((a, b) => b[1] - a[1]);
+    const maxImp = sorted[0][1];
+
+    sorted.forEach(([feat, imp]) => {
+      const pct = ((imp / maxImp) * 100).toFixed(1);
+      featBars.innerHTML += `
+        <div>
+          <div class="feat-bar-header">
+            <span>${feat}</span>
+            <span>${(imp * 100).toFixed(1)}%</span>
+          </div>
+          <div class="feat-track">
+            <div class="feat-fill" data-pct="${pct}"></div>
+          </div>
+        </div>`;
+    });
+
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      document.querySelectorAll(".feat-fill").forEach(el => {
+        el.style.width = el.dataset.pct + "%";
+      });
+    }));
+
+  } catch (err) {
+    console.warn("Model info fetch failed:", err);
+  }
+}
+
+// ── 7. Chatbot ────────────────────────────────────────────────────
+function appendChat(role, text, badgeHtml = "") {
+  const win = document.getElementById("chat-window");
+  const div = document.createElement("div");
+  div.className = "chat-msg " + role;
+  if (role === "ai") {
+    div.innerHTML = "🤖 " + text + badgeHtml;
+  } else {
+    div.textContent = "👤 " + text;
+  }
+  win.appendChild(div);
+  win.scrollTop = win.scrollHeight;
+}
+
+async function sendChat() {
+  const input = document.getElementById("chat-input");
+  const msg   = input.value.trim();
+  if (!msg) return;
+  appendChat("user", msg);
+  input.value = "";
+  try {
+    const res  = await fetch("/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: msg }),
+    });
+    const data = await res.json();
+    // Show a small badge if Gemini replied vs the fallback rule engine
+    const badge = data.engine === "gemini"
+      ? ' <span style="font-size:0.65rem;background:#1a3a5c;color:#58a6ff;padding:1px 6px;border-radius:8px;vertical-align:middle;">✨ Gemini</span>'
+      : ' <span style="font-size:0.65rem;background:#2d333b;color:#8b949e;padding:1px 6px;border-radius:8px;vertical-align:middle;">rule-based</span>';
+    appendChat("ai", data.reply, badge);
+  } catch {
+    appendChat("ai", "Sorry, I had trouble responding. 💙");
+  }
+}
+
+// ── Init ──────────────────────────────────────────────────────────
+// Load model info immediately so the header badge shows accuracy
+window.addEventListener("DOMContentLoaded", () => {
+  loadModelInfo();
+  renderHistory();   // show any existing history from previous sessions
+  // If there are existing entries, show the result section
+  fetch("/history").then(r => r.json()).then(d => {
+    if (d.entries && d.entries.length > 0) {
+      document.getElementById("result-section").style.display = "block";
+      renderTrend(d.trend);
+    }
+  }).catch(() => {});
+});
+</script>
+</body>
+</html>

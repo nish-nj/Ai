@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+
+# Environment — NEVER commit your real API keys
+.env
+
+# Generated data and model (large files, reproducible)
+data/mood_model.pkl
+data/history.json
+
+# Logs
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
